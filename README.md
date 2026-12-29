@@ -97,6 +97,12 @@ The checks exercise deterministic decision expressions, report transformations, 
 | Gmail OAuth 2.0 | HTML reports and error alerts |
 | HTML/CSS and CSV | Human-readable and machine-readable reporting |
 
+## Data sources and privacy
+
+- Live listings are retrieved from the [Arbeitnow job board](https://www.arbeitnow.com/) through its [API](https://www.arbeitnow.com/blog/job-board-api). Use is subject to [Arbeitnow's terms](https://www.arbeitnow.com/terms/). Retain a link back to Arbeitnow on any deployment or published report. Public access to job advertisements does not imply an unrestricted redistribution licence.
+- Only synthetic report examples are included here. Do not publish live job descriptions, personal candidate profiles, recipient addresses, execution logs or credentials.
+- The workflow sends listing content and configured candidate criteria to Gemini. Minimize personal and confidential information, and review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) and applicable data protection requirements before deployment or sharing an API client with other users.
+
 ## Status and limitations
 
 Version 1.0 is a published **local prototype**. The first recurring production schedule was still pending observation at the time of this package. The public exports are anonymized copies; their integrations must be reconnected and tested in the target n8n instance.
