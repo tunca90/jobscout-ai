@@ -7,7 +7,7 @@ The system was tested interactively in an isolated n8n sandbox and through a con
 | Scenario | Expected | Observed during development |
 |---|---|---|
 | Synthetic compatible listing (optional German, 16–20 hours, accessible location) | `pass`, high career fit | Expected result |
-| Real Enpal Berlin hybrid listing (Aachen-based candidate) | Low location fit, `not_suitable` | Expected eligibility result; earlier prompt incorrectly treated alternative/optional qualifications as confirmed gaps |
+| Real hybrid listing outside the example candidate's preferred commuting region | Low location fit, `not_suitable` | Expected eligibility result; earlier prompt incorrectly treated alternative/optional qualifications as confirmed gaps |
 | Synthetic C1 mandatory, with otherwise compatible listing | German `not_suitable`; career fit remains high | First run reported low career fit; tightened independence instructions; retest matched expectations |
 | Synthetic 25–30 working hours | `not_suitable`, high career fit | Expected result |
 | Synthetic unspecified working hours | `review`, high career fit | Expected result |
