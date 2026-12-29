@@ -1,0 +1,19 @@
+# Credentials and private data
+.env
+.env.*
+!.env.example
+*credential*.json
+*client_secret*.json
+*oauth*.json
+*.pem
+*.key
+*.csv
+private/
+data/
+
+# Runtime dependencies and local state
+node_modules/
+.n8n/
+.DS_Store
+*.log
+__pycache__/
