@@ -1,8 +1,8 @@
 # Evaluation notes
 
-## Development observations (original local prototype)
+## Development observations
 
-The system was tested interactively in an isolated n8n sandbox and through a controlled reprocessing of a real listing. The tests are qualitative development evidence, not a large labeled benchmark or an accuracy estimate.
+The system was tested interactively in isolated n8n sandboxes and through controlled runs. The tests are qualitative development evidence, not a large labeled benchmark or an accuracy estimate.
 
 | Scenario | Expected | Observed during development |
 |---|---|---|
@@ -15,14 +15,27 @@ The system was tested interactively in an isolated n8n sandbox and through a con
 | Email preview and attachment | HTML metrics/cards and CSV attachment | Received and visually reviewed |
 | Controlled reprocessing of one real listing | Successful Gmail output followed by upsert, original URL restored | Developer confirmed both |
 | Repeated API response with already processed URLs | No model calls/report when no new rows remain | Data-table filter produced no output |
-| Separate scheduled forced-error workflow | Error email delivered | Received with new Personal OAuth; test was intended to be unpublished afterward |
+| Separate scheduled forced-error workflow | Error email delivered | Error alert received during the test |
 | Manual execution following a missed scheduled run and a catch-up configuration change | Normal report delivery | Report received; automatic catch-up not yet tested |
 
-A real run processed ten distinct URLs (all low location fit) and generated one CSV email. This does not establish classifier accuracy, because positives were absent and only a small sample received manual examination.
+## Multi-source integration observations (v1.1.0)
+
+| Scenario | Expected | Observed |
+|---|---|---|
+| RSS detail extraction and normalization | Five distinct input records produce five normalized records | Confirmed after choosing per-item Code mode |
+| API + RSS merge | Combined output equals source counts | 8 + 5 = 13 in a sandbox run |
+| RSS stream filtered to zero before or after enrichment | API stream still reaches Merge | 8 API records remained in both controlled tests |
+| Shared processed-history check | Already processed rows do not reach the model | New records reached the model and a report was received |
+| Source-aware HTML and CSV | Source counts and original links retained | Report received with source labels and a CSV attachment |
+| Repeat run with history | Different unprocessed RSS records selected | A second five-record report contained new listings |
+| Low career fit | Exclude from opportunity cards; keep CSV rows | The subsequent email displayed only three medium-fit cards from five analyzed records |
+| Compound CEFR B2/C1 | Fail the example B1 requirement | Initial report returned review; rule revised and verified with offline fixtures |
+
+The public artifacts contain only synthetic records and configuration templates. Manual checks do not establish classifier accuracy or automatic scheduling reliability. Source request failures and provider-side outages are not yet isolated.
 
 ## Prompt changes
 
-- Expanded the actual candidate profile and used it to match transferable skills. The public version substitutes an illustrative profile.
+- The prompts match configured transferable skills against listing requirements. The public version uses a fictional example profile.
 - Distinguished mandatory requirements from optional or alternative qualifications.
 - Preserved missing values rather than inventing language levels or hours.
 - Clarified that career fit must ignore language, work hours and location for the purpose of that score.
@@ -30,7 +43,7 @@ A real run processed ten distinct URLs (all low location fit) and generated one 
 
 ## Offline regression tests included here
 
-`node tests/verify.mjs` loads the sanitized JSON and exercises the actual deterministic expressions and report code using fictional records. It checks JSON validity, node references, inactive exports, unset credentials, the configured scheduling policy, positive/negative/review statuses, incomplete output rejection, sorting, report column count, record restoration and HTML escaping. It generates an optional static preview with `--render-demo`. No live model or external APIs are invoked, and no mail is sent.
+`node tests/verify.mjs` loads the sanitized JSON and exercises the actual deterministic expressions and report code using fictional records. It checks JSON validity, node references, inactive exports, unset credentials and subscription placeholder, scheduler settings, normalization of multiple synthetic RSS records, compound CEFR and eligibility statuses, partial schema validation, sorting, source-aware report columns and counts, low-fit card filtering, record restoration and HTML escaping. It generates an optional static preview with `--render-demo`. No live model or external APIs are invoked, and no mail is sent.
 
 ## Remaining evaluation work
 

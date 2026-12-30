@@ -9,6 +9,12 @@
 *.key
 *.csv
 private/
+*runtime.env
+*backup*.tar.gz
+*backup*.zip
+*jobabo*
+*execution*.json
+*certs/
 data/
 
 # Runtime dependencies and local state
