@@ -10,7 +10,7 @@ Searching job boards every day is repetitive, and a relevant job title does not 
 
 ## Features
 
-- Scheduled or manual retrieval from the Arbeitnow job-board API.
+- Scheduled or manual retrieval from the Arbeitnow job-board API, with daily 08:00 Europe/Berlin scheduling and a single-run catch-up policy for missed executions on compatible n8n runtimes.
 - Deterministic title and market pre-filtering, plus URL deduplication within and across runs.
 - Gemini-based structured extraction of language requirements, hours, location and career fit, supported by evidence when available.
 - JSON parsing, partial schema validation, retry handling and stop-on-invalid-response behavior.
@@ -105,14 +105,14 @@ The checks exercise deterministic decision expressions, report transformations, 
 
 ## Status and limitations
 
-Version 1.0 is a published **local prototype**. The first recurring production schedule was still pending observation at the time of this package. The public exports are anonymized copies; their integrations must be reconnected and tested in the target n8n instance.
+Version 1.0.1 is a published **local prototype**. The scheduling recovery policy was configured and a subsequent manual execution delivered the report. Automatic catch-up after sleep or downtime remains unverified. The public exports are anonymized copies; their integrations must be reconnected and tested in the target n8n instance.
 
 - One job-board API, current response only; no pagination configured. The title filters do not yet cover all student or research-assistant terminology.
 - The domain filter is a heuristic, not authoritative country identification. Remote metadata and model-generated assessments can be incomplete or wrong.
 - Basic schema validation is not full semantic validation. LLM decisions can change across runs and need human review.
 - Gmail acceptance does not guarantee final delivery; a failure after Gmail submission but before database upsert can cause a repeat notification on a subsequent run.
 - No new listings means no email in the current workflow; this is intentional behavior, not a daily health check.
-- Local runtime must stay available for scheduled executions. A Docker volume is not a backup.
+- Local runtime cannot execute while the host is asleep or otherwise unavailable. With Schedule Trigger 1.4 and the durable scheduler enabled, the template requests one catch-up execution for the latest missed run when the runtime resumes; this is not guaranteed delivery at 08:00. A Docker volume is not a backup.
 - CSV output retains external text; treat it as data and do not allow untrusted spreadsheet formulas to execute. CSV formula-injection hardening is a future task.
 
 ## Roadmap

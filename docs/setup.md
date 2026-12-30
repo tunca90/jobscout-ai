@@ -4,7 +4,7 @@ The three JSON files are portable, anonymized n8n workflow exports. They are ina
 
 ## 1. Runtime
 
-Use an n8n version compatible with the included node types (Data Tables, Code, Gemini and Gmail). The original was self-hosted through Docker. A sample Docker command for a new local instance is:
+Use an n8n version compatible with the included node types (Data Tables, Code, Gemini and Gmail). For missed-execution recovery, Schedule Trigger 1.4 requires the durable scheduler (available from n8n 2.36 and enabled by default from 2.45). See the [Schedule Trigger documentation](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.scheduletrigger/) for version and instance configuration requirements. The original was self-hosted through Docker. A sample Docker command for a new local instance is:
 
 ```bash
 docker volume create n8n_data
@@ -65,6 +65,6 @@ The main and sandbox Gemini nodes share a generalized example profile based in A
 - Run the sandbox manually. Its input is synthetic and `Mock Report Items` deliberately overwrites statuses to test sorting and cards. It has no production upsert node. Set the test recipient and expect a test email with CSV; do not treat test cards as real opportunities.
 - Link `AI Job Search - Error Handler` as the main workflow's error workflow in Settings. Publish the handler and verify a deliberate automated failure using a small separate disposable workflow (never inject a failure into live processing). Unpublish that disposable workflow after receipt.
 - Test the main workflow manually. If there are no new listings, it stops at the data-table filter and sends no email. Do not clear the processed history to force a test.
-- Verify the schedule is daily at 08:00, workflow timezone is `Europe/Berlin`, and the error handler is selected. Verify batch size 1, Gemini retry enabled, and 5-second wait between calls in the target n8n version. Publish only after checking the data, email and upsert output.
+- Verify the schedule is daily at 08:00, workflow timezone is `Europe/Berlin`, and the error handler is selected. In Schedule Trigger > Settings, verify **If Execution Is Missed** is **Run the Most Recent Missed Execution** and **Missed Execution Grace Period (Seconds)** is `0` (use the instance default). Confirm the durable scheduler is active. Test recovery in a safe test workflow by missing a scheduled time and observing one catch-up execution after the runtime resumes. An ordinary manual execution verifies the reporting path, not missed-run recovery. Verify batch size 1, Gemini retry enabled, and 5-second wait between calls in the target n8n version. Publish only after checking the data, email and upsert output.
 
 The main API URL is `https://www.arbeitnow.com/api/job-board-api`. The current template does not follow pagination; its country pre-filter is based on the URL domain and can omit relevant listings. Check provider terms/limits and the returned response before adapting the crawler.

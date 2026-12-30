@@ -2,7 +2,7 @@
 
 ## Boundaries
 
-- **Orchestration:** n8n executes manual/scheduled workflows from a local Docker container.
+- **Orchestration:** n8n executes manual/scheduled workflows from a local Docker container. The schedule is daily at 08:00 Europe/Berlin. Schedule Trigger 1.4 requests a single catch-up for the latest missed run when the durable scheduler is enabled, using the instance-default grace period. A sleeping host cannot execute the workflow on time; automatic recovery requires runtime verification.
 - **Data source:** Arbeitnow API returns a collection split into individual listing records. A title regex/string filter and URL-market filter run before the model to reduce API usage.
 - **Persistence:** `processed_jobs` remembers previously reported URL values; an in-run URL deduplication node removes duplicate input items.
 - **Model:** Gemini receives the current listing and a sample candidate profile; it produces JSON and supporting excerpts. It is not granted access to Gmail or the database.

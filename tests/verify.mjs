@@ -42,6 +42,11 @@ check('Portable JSON, disconnected credentials, inactive exports, intact graph r
     }
   }
   assert.equal(main.settings.timezone, 'Europe/Berlin');
+  const schedule = node(main, 'Schedule Trigger');
+  assert.equal(schedule.typeVersion, 1.4);
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtHour, 8);
+  assert.equal(schedule.parameters.misfirePolicy, 'coalesce_owner');
+  assert.equal(schedule.parameters.misfireGraceSeconds, 0);
   assert.equal(main.connections['Send a message'].main[0][0].node, 'Restore Job Records');
   assert.equal(main.connections['Restore Job Records'].main[0][0].node, 'Upsert row(s)');
   assert.ok(!sandbox.nodes.some(n => n.type.endsWith('.dataTable')));
