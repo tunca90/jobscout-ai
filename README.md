@@ -2,22 +2,50 @@
 
 A multi-source job-discovery and screening workflow built with n8n, Gemini, Docker and JavaScript. It collects student job listings, normalizes source-specific data, evaluates eligibility and career alignment, and delivers a readable HTML email with a CSV attachment.
 
+**Status:** v1.1.0 implements two-source retrieval, structured screening, processed-URL history and source-aware reporting. Broader source coverage, independent accuracy measurement and failure isolation remain in development.
+
 [Open the synthetic HTML report preview](assets/report-preview.html) (download and open locally). It is generated from fictional records using the reporting template. No candidate identity, live listing or account data is included.
 
-## Features
+## 1. Introduction
 
-- Manual or scheduled collection from the Arbeitnow API and a configurable RWTH Aachen job-portal RSS feed.
-- RSS detail-page enrichment through HTTP and CSS selectors, with early processed-URL checks and a five-record per-run limit for the RSS source.
-- Common source records, URL deduplication and one shared Gemini classification pipeline.
-- Structured language, working-hours, location and career-fit assessments. Deterministic rules keep eligibility separate from career alignment.
-- CEFR range handling, including compound requirements such as B2/C1; uncertain cases remain reviewable.
-- Source-aware HTML and 20-column CSV reports. Low career-fit records remain in the CSV but are hidden from the opportunity cards.
-- Email submission followed by processed-record upsert; independent error alerts and a synthetic evaluation sandbox.
-- Daily scheduling, including a configurable missed-execution recovery policy on compatible n8n runtimes.
+### Problem
 
-## Architecture
+Job listings are distributed across platforms with different data formats, incomplete metadata and inconsistent language. A relevant job title alone does not establish eligibility or career alignment. Repeated manual screening consumes time, and analyzing the same listings repeatedly wastes processing capacity.
 
-```mermaid
+### Objective
+
+Develop a reproducible workflow that combines authorized listing sources, reduces redundant processing, extracts structured evidence from advertisements, evaluates practical constraints separately from career fit, and presents useful opportunities for human review.
+
+The system supports application decisions rather than making them autonomously.
+
+## 2. Research questions
+
+| Research question | Status |
+| --- | --- |
+| RQ1. Can API records and RSS summaries enriched with HTML detail pages be normalized into one shared job-data contract? | Implemented and tested with two sources |
+| RQ2. Can URL-based filtering and persisted processing history prevent repeat analyses while retaining listings from other sources when one stream is empty? | Controlled integration tests completed; cross-source semantic matching remains open |
+| RQ3. Can structured LLM extraction and deterministic eligibility rules distinguish practical constraints from career relevance, including uncertain or compound language requirements? | Initial qualitative tests and offline regression checks completed; independent accuracy measurement is pending |
+| RQ4. Can a source-aware digest present relevant opportunities without losing lower-priority or uncertain records from the complete report? | HTML delivery and CSV reporting verified |
+| RQ5. How reliable and resource-efficient is unattended operation under source failures, quota limits and host downtime? | Partially evaluated; longitudinal reliability and cost measurements are pending |
+
+These questions guide engineering verification and future evaluation. The project is not yet a statistically validated job-matching benchmark.
+
+## 3. Data and methodology
+
+### Data sources
+
+| Source | Retrieval | Current scope |
+| --- | --- | --- |
+| [Arbeitnow](https://www.arbeitnow.com/) | [Job-board API](https://www.arbeitnow.com/blog/job-board-api) | One API response, with title and URL-market filters |
+| [RWTH Aachen job portal](https://jobs.rwth-aachen.de/) | Configurable RSS subscription and public HTML detail pages | Up to five previously unprocessed detail-page requests per run |
+
+Use the sources in accordance with their terms and access restrictions, including [Arbeitnow's terms](https://www.arbeitnow.com/terms/). Configure an authorized RSS subscription, fetch relevant detail pages at a modest rate, and retain attribution and links. Public availability of an advertisement does not grant unrestricted redistribution rights.
+
+No raw live advertisements or subscription addresses are published in this repository.
+
+### Workflow architecture
+
+~~~mermaid
 flowchart TD
   A[Manual or scheduled trigger] --> B[Arbeitnow API]
   A --> R[RWTH RSS]
@@ -39,13 +67,73 @@ flowchart TD
   K -->|Accepted by Gmail| P[Restore and upsert records]
   H -. automatic execution .-> E[Error handler]
   K -. failure .-> E
-```
+~~~
 
-The analysis loop includes a wait between model calls. The actual workflow templates are in `workflows/`.
+### Procedure
 
-## Repository structure
+1. **Collection and enrichment:** retrieve API records and RSS summaries. For previously unprocessed RSS URLs, fetch detail pages with HTTP and extract job text and metadata using CSS selectors.
+2. **Normalization:** map provider-specific records to a shared structure containing source, title, employer, location, remote status, URL and description. Preserve unknown values rather than inventing information.
+3. **Deduplication:** remove repeated URLs within a run and consult the persistent processed-job table before model calls.
+4. **Structured extraction:** prompt Gemini to extract language requirements, explicitly stated CEFR levels, weekly hours, location suitability, career fit, confirmed skill gaps and supporting evidence.
+5. **Deterministic screening:** evaluate language, hours and location using JavaScript. Any incompatible criterion produces `not_suitable`; all passing criteria produce `pass`; uncertainty produces `review`. Career fit is evaluated independently.
+6. **Reporting and persistence:** sort the evaluated records, produce a 20-column CSV and a source-aware HTML digest showing up to five pass/review records excluding low career fit. Preserve all evaluated records in the CSV. Upsert processed URLs after successful Gmail submission.
+7. **Evaluation:** use an isolated synthetic sandbox, controlled integration scenarios and offline regression tests. The analysis loop includes a wait between model calls; the system supports manual/scheduled execution and an independent error notification workflow.
 
-```text
+See [system architecture](docs/architecture.md) for node boundaries, data contracts and rule precedence.
+
+### Technology
+
+| Component | Purpose |
+| --- | --- |
+| n8n, Docker | Workflow orchestration, scheduling and persistent local runtime |
+| Arbeitnow API, RWTH RSS | Listing retrieval and source-specific enrichment |
+| Google Gemini | LLM-assisted structured extraction and career matching |
+| JavaScript, CSS selectors | Validation, classification, normalization and parsing |
+| n8n Data Tables | Processed-job URL history |
+| Gmail OAuth 2.0 | HTML reports and error alerts |
+| HTML/CSS, CSV | Human-readable and machine-readable reporting |
+
+## 4. Results: development and integration evaluation
+
+| Check | Observed result |
+| --- | --- |
+| RSS enrichment and per-item normalization | Five distinct input records produced five normalized records in a controlled run |
+| Multi-source merge | 8 API records + 5 RSS records = 13 merged records |
+| Empty RSS stream | The API branch retained its 8 records when the RSS stream was filtered to zero before or after enrichment |
+| Processed-URL history | Two successive five-record RSS reports contained different unprocessed listings |
+| Compound CEFR matching | A B2/C1 value initially produced review against the example B1 threshold; the corrected rule rejects wholly incompatible levels and reviews ambiguous combinations |
+| Source-aware reporting | Source counts and original links were retained in the HTML report and CSV attachment |
+| Career-fit presentation | Low-fit records were excluded from opportunity cards; all evaluated records remained in the CSV |
+| Offline regression suite | 17/17 checks passed for the v1.1.0 portable templates |
+
+The offline suite uses synthetic inputs and tests graph integrity, normalization, deterministic screening, compound CEFR levels, sorting, source counts, HTML escaping and restoration of processed records. It does not execute n8n, Gemini or Gmail.
+
+The integration findings are controlled development observations. They support functional feasibility, not classifier accuracy, source completeness or guaranteed delivery. See [evaluation notes](docs/evaluation.md) for the scenarios, observed regressions and remaining tests.
+
+## 5. Discussion and limitations
+
+### Interpretation
+
+The two-source normalization approach demonstrates that heterogeneous retrieval methods can share a single screening and reporting pipeline. Early URL checks can avoid unnecessary repeated detail requests, and persisted URL history can avoid repeated model calls for processed records. Separating deterministic eligibility rules from LLM career-fit assessments makes uncertain decisions visible and easier to inspect.
+
+The reporting design preserves detailed evaluations for review while prioritizing higher-relevance opportunities in the email. No measured reduction in time, cost or matching error is claimed until these outcomes are independently evaluated.
+
+### Limitations
+
+- **Coverage:** the API branch receives one response without pagination; the RSS branch limits new detail fetches to five per run. Limited feeds and changing order may leave older listings undiscovered. The limit is a runtime budget, not complete coverage.
+- **Source reliability:** outages are not yet isolated from the main run. The RSS parser depends on the provider's page structure. Do not disable TLS verification.
+- **Deduplication:** URL-based checks do not identify equivalent listings with different URLs.
+- **Model validity:** basic schema validation is not full semantic validation. Domain and remote metadata are imperfect location signals. Model responses may vary, and uncertain eligibility requires human review.
+- **Delivery:** Gmail acceptance does not guarantee delivery. A failure after submission and before upsert can cause a repeat notification.
+- **Scheduling:** no new listings means no email. A sleeping host cannot run on time; automatic missed-run catch-up depends on runtime support and remains unverified.
+- **Output security:** CSV output contains external text; treat it as data and do not execute untrusted spreadsheet formulas. CSV formula-injection hardening is pending.
+- **Evaluation scope:** a larger labeled benchmark, accuracy and false-negative measurements, cost and latency tracking, and source-failure recovery tests are still required.
+
+## 6. Reproducibility
+
+### Repository structure
+
+~~~text
 jobscout-ai/
 ├── workflows/
 │   ├── jobscout-ai.json
@@ -57,9 +145,9 @@ jobscout-ai/
 │   └── evaluation.md
 ├── tests/verify.mjs
 └── assets/report-preview.html
-```
+~~~
 
-## Getting started
+### Getting started
 
 1. Run a compatible n8n instance with persistent storage.
 2. Import all three inactive workflow templates.
@@ -69,52 +157,26 @@ jobscout-ai/
 
 See the [setup guide](docs/setup.md). The templates omit the private RSS subscription URL, credentials, recipient addresses and instance bindings. They are not a one-click deployment.
 
-## Evaluation and quality
-
 Run offline regression checks with Node.js. No API credentials or npm installation are needed:
 
-```bash
+~~~bash
 node tests/verify.mjs
-```
+~~~
 
-The tests exercise the portable workflow graph, normalization, deterministic screening, compound CEFR levels, report sorting, source counts, HTML escaping and restoration of processed records using fictional data. They do not execute n8n, Gemini or Gmail. See [evaluation notes](docs/evaluation.md) for development observations and remaining gaps.
+### Privacy and data handling
 
-## Technology
-
-| Component | Purpose |
-|---|---|
-| n8n, Docker | Workflow orchestration, scheduling and persistent local runtime |
-| Arbeitnow API, RWTH RSS | Listing retrieval and source-specific enrichment |
-| Google Gemini | LLM-assisted structured extraction and career matching |
-| JavaScript, CSS selectors | Validation, classification, normalization and parsing |
-| n8n Data Tables | Processed-job URL history |
-| Gmail OAuth 2.0 | HTML reports and error alerts |
-| HTML/CSS, CSV | Human-readable and machine-readable reporting |
-
-## Data sources and privacy
-
-- [Arbeitnow](https://www.arbeitnow.com/) provides an [API](https://www.arbeitnow.com/blog/job-board-api); follow its [terms](https://www.arbeitnow.com/terms/) and retain source attribution and links.
-- The [RWTH job portal](https://jobs.rwth-aachen.de/) offers job notification subscriptions. Configure a subscription you are authorized to use. Fetch only relevant public detail pages at a modest rate; respect portal terms and access restrictions. Public availability is not permission to redistribute full descriptions.
 - Use synthetic examples in public repositories. Never commit subscription codes, personal profiles, credentials, recipients, execution logs, raw HTML, database snapshots or live listings.
 - Listing content and configured candidate criteria are sent to Gemini. Minimize personal and confidential input and review the [Gemini API terms](https://ai.google.dev/gemini-api/terms) and applicable privacy requirements before deployment.
+- Keep TLS verification enabled. Treat provider content as untrusted data and validate detail targets before expanding to additional feeds.
 
-## Status and limitations
+## 7. Roadmap
 
-Version 1.1.0 adds two-source retrieval, source-aware reporting and regression fixes. Interactive development confirmed report delivery, source counts and new-item processing. The anonymized public templates require reconnection and deployment testing.
-
-- The API branch receives one response (no pagination); the RSS branch limits new detail fetches to five per run. A limited feed or changing feed order may leave older listings undiscovered. The limit is a runtime budget, not complete coverage.
-- Source outages are not yet isolated from the main run. The RSS parser depends on the provider's page structure. Do not disable TLS verification.
-- URL deduplication does not identify equivalent listings with different URLs. Domain and remote metadata are imperfect location signals.
-- Basic schema validation is not full semantic validation. Model responses may vary, and uncertain eligibility requires human review.
-- Gmail acceptance does not guarantee delivery. A failure after submission and before upsert can cause a repeat notification.
-- No new listings means no email. A sleeping host cannot run on time; automatic missed-run catch-up depends on runtime support and remains unverified.
-- CSV output contains external text; treat it as data and do not execute untrusted spreadsheet formulas. CSV formula-injection hardening is pending.
-
-## Roadmap
-
-- Additional authorized sources, pagination, cross-source identity matching and broader filters.
-- Configurable candidate profile and screening thresholds, request/LLM budgets and source-level recovery.
-- Larger labeled evaluation sets, evidence validation and explicit accuracy/cost measurements.
-- Durable delivery state, monitoring, backups and always-on deployment.
+- [x] Two-source collection, source normalization and shared URL history
+- [x] Structured LLM extraction and deterministic eligibility screening
+- [x] Synthetic evaluation sandbox, offline regression tests and source-aware reports
+- [ ] Additional authorized sources, pagination, cross-source identity matching and broader filters
+- [ ] Configurable candidate profile and screening thresholds, request/LLM budgets and source-level recovery
+- [ ] Larger labeled evaluation sets, evidence validation and explicit accuracy/cost measurements
+- [ ] CSV security hardening, durable delivery state, monitoring, backups and always-on deployment
 
 This is an independent technical portfolio project, not an official product of the listed services. All demo records are fictional and application decisions remain with the user.
