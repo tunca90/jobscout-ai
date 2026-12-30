@@ -535,7 +535,7 @@
       "parameters": {
         "sendTo": "your-email@example.invalid",
         "subject": "={{ 'JobScout AI | Daily Report | ' + $('Prepare Report').all().length + ' new jobs' }}",
-        "message": "={{ (() => {\n  const jobs = $('Prepare Report').all().map(item => item.json);\n\n  const sourceLabels = {\n    rwth: 'RWTH Aachen',\n    arbeitnow: 'Arbeitnow'\n  };\n\n  const sourceLabel = source =>\n    sourceLabels[source] ?? source ?? 'Unknown';\n\n  const sourceSummary = [...new Set(jobs.map(j => j.source))]\n    .map(source => {\n      const count = jobs.filter(j => j.source === source).length;\n      return `${sourceLabel(source)}: ${count}`;\n    })\n    .join(' · ');\n\n  const pass = jobs.filter(j => j.screening_status === 'pass');\n  const review = jobs.filter(j => j.screening_status === 'review');\n  const rejected = jobs.filter(j => j.screening_status === 'not_suitable');\n\n  const opportunities = [...pass, ...review]\n    .filter(job => job.career_fit !== 'low')\n    .slice(0, 5);\n\n  const esc = value => String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n\n  const hours = job => {\n    const min = job.weekly_hours_min;\n    const max = job.weekly_hours_max;\n\n    if (min == null && max == null) return 'Hours unknown';\n    if (min == null) return `Up to ${max}h/week`;\n    if (max == null) return `At least ${min}h/week`;\n    if (min === max) return `${min}h/week`;\n\n    return `${min}-${max}h/week`;\n  };\n\n  const metric = (label, value, color) => `\n    <td style=\"width:50%;padding:6px;\">\n      <div style=\"background:#f4f6f9;padding:16px;border-radius:10px;\">\n        <div style=\"font-size:12px;color:#64748b;\">\n          ${label}\n        </div>\n        <div style=\"font-size:28px;font-weight:bold;color:${color};margin-top:5px;\">\n          ${value}\n        </div>\n      </div>\n    </td>\n  `;\n\n  const cards = opportunities.map(job => {\n    const suitable = job.screening_status === 'pass';\n    const statusColor = suitable ? '#15803d' : '#b45309';\n    const statusBackground = suitable ? '#dcfce7' : '#fef3c7';\n\n    const url = String(job.url ?? '').trim();\n\n    const link = /^https:\\/\\/[^\\s]+$/i.test(url)\n      ? `<a href=\"${esc(url)}\"\n           style=\"display:inline-block;background:#172c46;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;\">\n           View job\n         </a>`\n      : '';\n\n    return `\n      <div style=\"border:1px solid #e2e8f0;border-radius:10px;padding:20px;margin-bottom:16px;\">\n\n        <span style=\"display:inline-block;background:${statusBackground};color:${statusColor};padding:5px 10px;border-radius:12px;font-size:12px;font-weight:bold;\">\n          ${suitable ? 'Suitable' : 'Needs review'}\n        </span>\n\n        <span style=\"display:inline-block;background:#e8eef5;color:#334155;padding:5px 10px;border-radius:12px;font-size:12px;font-weight:bold;margin-left:5px;\">\n          ${esc(sourceLabel(job.source))}\n        </span>\n\n        <h2 style=\"font-size:18px;color:#172c46;margin:12px 0 6px;\">\n          ${esc(job.title)}\n        </h2>\n\n        <p style=\"font-size:14px;color:#64748b;margin:0 0 14px;\">\n          ${esc(job.company)} · ${esc(job.location)}\n        </p>\n\n        <p style=\"font-size:13px;color:#334155;line-height:1.6;\">\n          <strong>Career fit:</strong> ${esc(job.career_fit)}<br>\n          <strong>German:</strong> ${esc(job.german)}<br>\n          <strong>Working hours:</strong> ${esc(hours(job))}\n        </p>\n\n        <p style=\"font-size:14px;line-height:1.6;color:#475569;\">\n          ${esc(job.career_fit_reason)}\n        </p>\n\n        ${link}\n\n      </div>\n    `;\n  }).join('');\n\n  return `\n    <div style=\"background:#f1f5f9;padding:20px 10px;font-family:Arial,sans-serif;color:#172c46;\">\n\n      <div style=\"max-width:620px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;\">\n\n        <div style=\"background:#172c46;padding:28px;color:#ffffff;\">\n\n          <h1 style=\"font-size:26px;margin:0 0 8px;\">\n            JobScout AI\n          </h1>\n\n          <p style=\"font-size:14px;color:#cbd5e1;margin:0;\">\n            Daily Job Intelligence Report\n          </p>\n\n        </div>\n\n        <div style=\"padding:24px;\">\n\n          <p style=\"font-size:15px;line-height:1.6;\">\n            Good morning. Your daily job search report is ready.\n          </p>\n\n          <table style=\"width:100%;border-collapse:collapse;\">\n\n            <tr>\n              ${metric('New jobs', jobs.length, '#172c46')}\n              ${metric('Suitable', pass.length, '#15803d')}\n            </tr>\n\n            <tr>\n              ${metric('Needs review', review.length, '#b45309')}\n              ${metric('Not suitable', rejected.length, '#64748b')}\n            </tr>\n\n          </table>\n\n          <div style=\"background:#eef3f8;border-radius:8px;padding:14px;margin:16px 6px 0;\">\n\n            <div style=\"font-size:12px;font-weight:bold;color:#64748b;margin-bottom:6px;\">\n              ANALYZED SOURCES\n            </div>\n\n            <div style=\"font-size:14px;color:#172c46;\">\n              ${esc(sourceSummary || 'No sources')}\n            </div>\n\n          </div>\n\n          <h2 style=\"font-size:18px;margin:28px 0 16px;\">\n            Top opportunities\n          </h2>\n\n          ${cards || `\n            <p style=\"background:#f4f6f9;padding:18px;border-radius:8px;color:#64748b;font-size:14px;\">\n              No priority opportunities to display today.\n              Please refer to the attached CSV file for the complete evaluation.\n            </p>\n          `}\n\n          <p style=\"font-size:13px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:18px;\">\n            The complete analysis of all ${jobs.length} jobs is attached as a CSV file.\n          </p>\n\n        </div>\n\n        <div style=\"background:#f8fafc;padding:18px;text-align:center;font-size:12px;color:#94a3b8;\">\n          Generated automatically by JobScout AI\n        </div>\n\n      </div>\n\n    </div>\n  `;\n})() }}",
+        "message": "={{ (() => {\n  const jobs = $('Prepare Report').all().map(item => item.json);\n\n  const sourceLabels = {\n    rwth: 'RWTH Aachen',\n    arbeitnow: 'Arbeitnow',\n    juelich: 'Forschungszentrum Jülich'\n  };\n\n  const sourceLabel = source =>\n    sourceLabels[source] ?? source ?? 'Unknown';\n\n  const sourceSummary = [...new Set(jobs.map(j => j.source))]\n    .map(source => {\n      const count = jobs.filter(j => j.source === source).length;\n      return `${sourceLabel(source)}: ${count}`;\n    })\n    .join(' · ');\n\n  const pass = jobs.filter(j => j.screening_status === 'pass');\n  const review = jobs.filter(j => j.screening_status === 'review');\n  const rejected = jobs.filter(j => j.screening_status === 'not_suitable');\n\n  const opportunities = [...pass, ...review]\n    .filter(job => job.career_fit !== 'low')\n    .slice(0, 5);\n\n  const esc = value => String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n\n  const hours = job => {\n    const min = job.weekly_hours_min;\n    const max = job.weekly_hours_max;\n\n    if (min == null && max == null) return 'Hours unknown';\n    if (min == null) return `Up to ${max}h/week`;\n    if (max == null) return `At least ${min}h/week`;\n    if (min === max) return `${min}h/week`;\n\n    return `${min}-${max}h/week`;\n  };\n\n  const metric = (label, value, color) => `\n    <td style=\"width:50%;padding:6px;\">\n      <div style=\"background:#f4f6f9;padding:16px;border-radius:10px;\">\n        <div style=\"font-size:12px;color:#64748b;\">\n          ${label}\n        </div>\n        <div style=\"font-size:28px;font-weight:bold;color:${color};margin-top:5px;\">\n          ${value}\n        </div>\n      </div>\n    </td>\n  `;\n\n  const cards = opportunities.map(job => {\n    const suitable = job.screening_status === 'pass';\n    const statusColor = suitable ? '#15803d' : '#b45309';\n    const statusBackground = suitable ? '#dcfce7' : '#fef3c7';\n\n    const url = String(job.url ?? '').trim();\n\n    const link = /^https:\\/\\/[^\\s]+$/i.test(url)\n      ? `<a href=\"${esc(url)}\"\n           style=\"display:inline-block;background:#172c46;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;\">\n           View job\n         </a>`\n      : '';\n\n    return `\n      <div style=\"border:1px solid #e2e8f0;border-radius:10px;padding:20px;margin-bottom:16px;\">\n\n        <span style=\"display:inline-block;background:${statusBackground};color:${statusColor};padding:5px 10px;border-radius:12px;font-size:12px;font-weight:bold;\">\n          ${suitable ? 'Suitable' : 'Needs review'}\n        </span>\n\n        <span style=\"display:inline-block;background:#e8eef5;color:#334155;padding:5px 10px;border-radius:12px;font-size:12px;font-weight:bold;margin-left:5px;\">\n          ${esc(sourceLabel(job.source))}\n        </span>\n\n        <h2 style=\"font-size:18px;color:#172c46;margin:12px 0 6px;\">\n          ${esc(job.title)}\n        </h2>\n\n        <p style=\"font-size:14px;color:#64748b;margin:0 0 14px;\">\n          ${esc(job.company)} · ${esc(job.location)}\n        </p>\n\n        <p style=\"font-size:13px;color:#334155;line-height:1.6;\">\n          <strong>Career fit:</strong> ${esc(job.career_fit)}<br>\n          <strong>German:</strong> ${esc(job.german)}<br>\n          <strong>Working hours:</strong> ${esc(hours(job))}\n        </p>\n\n        <p style=\"font-size:14px;line-height:1.6;color:#475569;\">\n          ${esc(job.career_fit_reason)}\n        </p>\n\n        ${link}\n\n      </div>\n    `;\n  }).join('');\n\n  return `\n    <div style=\"background:#f1f5f9;padding:20px 10px;font-family:Arial,sans-serif;color:#172c46;\">\n\n      <div style=\"max-width:620px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;\">\n\n        <div style=\"background:#172c46;padding:28px;color:#ffffff;\">\n\n          <h1 style=\"font-size:26px;margin:0 0 8px;\">\n            JobScout AI\n          </h1>\n\n          <p style=\"font-size:14px;color:#cbd5e1;margin:0;\">\n            Daily Job Intelligence Report\n          </p>\n\n        </div>\n\n        <div style=\"padding:24px;\">\n\n          <p style=\"font-size:15px;line-height:1.6;\">\n            Good morning. Your daily job search report is ready.\n          </p>\n\n          <table style=\"width:100%;border-collapse:collapse;\">\n\n            <tr>\n              ${metric('New jobs', jobs.length, '#172c46')}\n              ${metric('Suitable', pass.length, '#15803d')}\n            </tr>\n\n            <tr>\n              ${metric('Needs review', review.length, '#b45309')}\n              ${metric('Not suitable', rejected.length, '#64748b')}\n            </tr>\n\n          </table>\n\n          <div style=\"background:#eef3f8;border-radius:8px;padding:14px;margin:16px 6px 0;\">\n\n            <div style=\"font-size:12px;font-weight:bold;color:#64748b;margin-bottom:6px;\">\n              ANALYZED SOURCES\n            </div>\n\n            <div style=\"font-size:14px;color:#172c46;\">\n              ${esc(sourceSummary || 'No sources')}\n            </div>\n\n          </div>\n\n          <h2 style=\"font-size:18px;margin:28px 0 16px;\">\n            Top opportunities\n          </h2>\n\n          ${cards || `\n            <p style=\"background:#f4f6f9;padding:18px;border-radius:8px;color:#64748b;font-size:14px;\">\n              No priority opportunities to display today.\n              Please refer to the attached CSV file for the complete evaluation.\n            </p>\n          `}\n\n          <p style=\"font-size:13px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:18px;\">\n            The complete analysis of all ${jobs.length} jobs is attached as a CSV file.\n          </p>\n\n        </div>\n\n        <div style=\"background:#f8fafc;padding:18px;text-align:center;font-size:12px;color:#94a3b8;\">\n          Generated automatically by JobScout AI\n        </div>\n\n      </div>\n\n    </div>\n  `;\n})() }}",
         "options": {
           "attachmentsUi": {
             "attachmentsBinary": [
@@ -765,7 +765,9 @@
       "name": "Fetch RWTH Job Details"
     },
     {
-      "parameters": {},
+      "parameters": {
+        "numberInputs": 3
+      },
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.3,
       "position": [
@@ -800,6 +802,180 @@
       ],
       "id": "5f4f12cc-74a3-43cc-8552-d9491e17e0c5",
       "name": "Check New RWTH Jobs"
+    },
+    {
+      "parameters": {
+        "url": "https://www.fz-juelich.de/++api++/@@rss?path=/Plone/de/karriere/stellenangebote&portal_type=Joboffer",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -128,
+        -352
+      ],
+      "id": "d29a95c4-0107-5b84-9af3-1283d2a7bd00",
+      "name": "Juelich RSS Read"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "db460612-8141-5e17-b4a6-6516d2fe0f90",
+              "leftValue": "={{ /werkstudent|working\\s+student|studentisch|student\\s+(assistant|worker)|hilfskraft|praktik|internship|\\bintern\\b|aushilfe|aushilfstätigkeit/i.test($json.title ?? '') && !/schüler/i.test($json.title ?? '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        96,
+        -352
+      ],
+      "id": "8ae2c0b3-e085-5833-abf8-49ad5ea1bc90",
+      "name": "Filter Juelich Jobs"
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "url",
+              "keyValue": "={{ $json.link }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        -352
+      ],
+      "id": "43175853-b70d-556c-8d6c-c174208583eb",
+      "name": "Check New Juelich Jobs"
+    },
+    {
+      "parameters": {
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "isoDate",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        512,
+        -352
+      ],
+      "id": "e9552810-3dfc-5538-9f28-d3ae610919f0",
+      "name": "Sort Juelich Jobs"
+    },
+    {
+      "parameters": {
+        "maxItems": 5
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        736,
+        -352
+      ],
+      "id": "dbc4de38-cb61-5445-b662-2845989d73ed",
+      "name": "Limit Juelich Jobs"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.content }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        -352
+      ],
+      "id": "52e9ab13-1a73-5fde-9e6e-a83a131d54d4",
+      "name": "Fetch Juelich Job Details"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "html",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "job_data",
+              "cssSelector": "script[type=\"application/ld+json\"]",
+              "returnValue": "html",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.3,
+      "position": [
+        1184,
+        -352
+      ],
+      "id": "e261151a-fd69-58b1-ad5c-964d3c21d8b7",
+      "name": "Extract Juelich Job Details"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const rss = $('Limit Juelich Jobs').item.json;\n\nconst blocks = Array.isArray($json.job_data)\n  ? $json.job_data\n  : [$json.job_data ?? $json];\n\nconst candidates = blocks.flatMap(block => {\n  try {\n    const data = typeof block === 'string'\n      ? JSON.parse(block)\n      : block;\n\n    return Array.isArray(data)\n      ? data\n      : data?.['@graph'] ?? [data];\n  } catch {\n    return [];\n  }\n});\n\nconst job = candidates.find(data =>\n  [data?.['@type']].flat().includes('JobPosting')\n);\n\nif (!job?.description || !rss.link) {\n  throw new Error('Juelich: JobPosting description or URL missing');\n}\n\nconst locations = [job.jobLocation]\n  .flat()\n  .filter(Boolean)\n  .map(place => place.address?.addressLocality)\n  .filter(Boolean);\n\nreturn {\n  json: {\n    title: job.title || rss.title,\n    company_name: job.hiringOrganization?.name\n      || 'Forschungszentrum Jülich',\n    location: [...new Set(locations)].join(', ')\n      || 'Unknown',\n    remote: job.jobLocationType === 'TELECOMMUTE'\n      ? true\n      : null,\n    url: rss.link,\n    description: job.description,\n    source: 'juelich',\n    published_at: rss.isoDate || job.datePosted || null,\n    application_deadline: job.validThrough ?? null\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        -352
+      ],
+      "id": "48743814-a822-5237-b8d9-23ea80b9de93",
+      "name": "Normalize Juelich Jobs"
     }
   ],
   "connections": {
@@ -813,6 +989,11 @@
           },
           {
             "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juelich RSS Read",
             "type": "main",
             "index": 0
           }
@@ -917,6 +1098,11 @@
           },
           {
             "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juelich RSS Read",
             "type": "main",
             "index": 0
           }
@@ -1120,6 +1306,94 @@
             "node": "Remove Duplicates",
             "type": "main",
             "index": 0
+          }
+        ]
+      ]
+    },
+    "Juelich RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Filter Juelich Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Juelich Jobs": {
+      "main": [
+        [
+          {
+            "node": "Check New Juelich Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check New Juelich Jobs": {
+      "main": [
+        [
+          {
+            "node": "Sort Juelich Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sort Juelich Jobs": {
+      "main": [
+        [
+          {
+            "node": "Limit Juelich Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit Juelich Jobs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Juelich Job Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Juelich Job Details": {
+      "main": [
+        [
+          {
+            "node": "Extract Juelich Job Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Juelich Job Details": {
+      "main": [
+        [
+          {
+            "node": "Normalize Juelich Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Juelich Jobs": {
+      "main": [
+        [
+          {
+            "node": "Merge Job Sources",
+            "type": "main",
+            "index": 2
           }
         ]
       ]

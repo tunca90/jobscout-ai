@@ -43,13 +43,23 @@ https://www.googleapis.com/auth/gmail.send
 
 Authorize your own account, then assign that credential to the Gmail nodes in all imported workflows. Replace `your-email@example.invalid` with a recipient you control in all three nodes; the placeholder is intentionally not deliverable. Use HTML email type for main and sandbox; text for the error handler. Retain the CSV binary attachment configuration in the report nodes. Authorization can still be revoked or expire for other reasons; monitor errors.
 
-## 5. Configure the RWTH RSS source
+## 5. Configure RSS sources
+
+### RWTH Aachen
 
 Create a job notification subscription using the official [RWTH job portal](https://jobs.rwth-aachen.de/) and replace the `https://example.invalid/rwth-feed.xml` placeholder in `RSS Read` with your own RSS URL. Keep the subscription address private. Check the portal terms, access conditions and permitted request rates.
 
 `Fetch RWTH Job Details` requests one item per batch, with a 1,000 ms interval; `Limit` processes at most five new RSS items per run. The downstream HTML node depends on the portal's current CSS structure. Test a single record first and confirm title, details, description, original URL and `source` before increasing the limit. Set the limit in accordance with your model quota and provider terms; the workflow has no global quota controller.
 
 If a TLS certificate-chain error occurs in a container, diagnose the chain and consult the service's official CA information. Only after authenticating the appropriate intermediate certificate (including its published fingerprint), mount the PEM read-only in the container and set `NODE_EXTRA_CA_CERTS` to its container path. Preserve and back up the existing n8n data volume before recreating any container. Never disable TLS verification or add unverified certificates. If the service corrects its chain, remove an unnecessary custom certificate after testing. No certificate, subscription code or local backup is included in this repository.
+
+### Forschungszentrum Jülich
+
+The public vacancy feed is listed on the [official RSS page](https://www.fz-juelich.de/de/ueber-uns/kontakt/rss). `Juelich RSS Read` uses the public feed URL with literal `++api++` in the path. In development, the percent-encoded path returned HTML rather than RSS; verify that the response is XML before troubleshooting extraction.
+
+The Jülich branch filters titles, checks previous URLs, sorts by `isoDate` descending, and fetches at most five new linked recruitment pages. Confirm `Fetch Juelich Job Details` uses batch size 1 and a 1,000 ms interval in the portable template. The HTML node extracts `script[type="application/ld+json"]` as an array; the Code node selects a JobPosting object and normalizes it per item. Start with a limit of 1, check the original RSS URL, employer, location and non-empty description, then raise the limit if the source terms and model quota permit. Treat unexpected/missing metadata as a failure to inspect, not as proof of ineligibility.
+
+Use the official public feed and follow provider terms. Inspect and validate linked recruitment hosts before enabling unattended requests; URL checks are not yet enforced in code. Keep TLS verification enabled.
 
 ## 6. Data table
 
@@ -62,7 +72,7 @@ Create an n8n Data Table called `processed_jobs` with these string columns:
 | `company_name` | Employer |
 | `screening_status` | `pass`, `review`, `not_suitable` |
 
-Select this same table in main `Check New RWTH Jobs`, `If row does not exist` and `Upsert row(s)` nodes. The exported table selectors are intentionally blank and must be rebound. Verify the shared lookup and upsert compare `url` with `{{ $json.url }}`, while the early RSS lookup uses `{{ $json.link }}`. The upsert should execute only after successful Gmail submission and `Restore Job Records`.
+Select this same table in main `Check New RWTH Jobs`, `Check New Juelich Jobs`, `If row does not exist` and `Upsert row(s)` nodes. The exported table selectors are intentionally blank and must be rebound. Verify the shared lookup and upsert compare `url` with `{{ $json.url }}`, while both early RSS lookups use `{{ $json.link }}`. The upsert should execute only after successful Gmail submission and `Restore Job Records`.
 
 ## 7. Personalize the profile and rules
 
@@ -72,6 +82,7 @@ The main and sandbox Gemini nodes share a fictional information-systems student 
 
 - Run the sandbox manually. Its input is synthetic and `Mock Report Items` deliberately overwrites statuses to test sorting and cards. It has no production upsert node. Set the test recipient and expect a test email with CSV; do not treat test cards as real opportunities.
 - Link `AI Job Search - Error Handler` as the main workflow's error workflow in Settings. Publish the handler and verify a deliberate automated failure using a small separate disposable workflow (never inject a failure into live processing). Unpublish that disposable workflow after receipt.
+- Test all three source branches in isolation and with one branch returning zero items; verify the Merge inputs and counts.
 - Test the main workflow manually. If there are no new listings, it stops at the data-table filter and sends no email. Do not clear the processed history to force a test.
 - Verify the schedule is daily at 08:00, workflow timezone is `Europe/Berlin`, and the error handler is selected. In Schedule Trigger > Settings, verify **If Execution Is Missed** is **Run the Most Recent Missed Execution** and **Missed Execution Grace Period (Seconds)** is `0` (use the instance default). Confirm the durable scheduler is active. Test recovery in a safe test workflow by missing a scheduled time and observing one catch-up execution after the runtime resumes. An ordinary manual execution verifies the reporting path, not missed-run recovery. Verify loop batch size 1, Gemini retry enabled, the inter-call wait, and RSS request batch settings in the target n8n version. Publish only after checking the data, email and upsert output.
 

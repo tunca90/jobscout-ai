@@ -56,6 +56,21 @@ check('Portable JSON, disconnected credentials, inactive exports, intact graph r
   assert.equal(main.connections['Edit Fields'].main[0][0].index, 1);
   assert.equal(main.connections['Normalize RWTH Jobs'].main[0][0].node, 'Merge Job Sources');
   assert.equal(main.connections['Normalize RWTH Jobs'].main[0][0].index, 0);
+  assert.equal(node(main, 'Merge Job Sources').parameters.numberInputs, 3);
+  assert.equal(node(main, 'Juelich RSS Read').parameters.url, 'https://www.fz-juelich.de/++api++/@@rss?path=/Plone/de/karriere/stellenangebote&portal_type=Joboffer');
+  assert.equal(node(main, 'Check New Juelich Jobs').parameters.filters.conditions[0].keyValue, '={{ $json.link }}');
+  assert.equal(node(main, 'Sort Juelich Jobs').parameters.sortFieldsUi.sortField[0].fieldName, 'isoDate');
+  assert.equal(node(main, 'Sort Juelich Jobs').parameters.sortFieldsUi.sortField[0].order, 'descending');
+  assert.equal(node(main, 'Limit Juelich Jobs').parameters.maxItems, 5);
+  assert.equal(node(main, 'Fetch Juelich Job Details').parameters.options.batching.batch.batchSize, 1);
+  assert.equal(node(main, 'Fetch Juelich Job Details').parameters.options.batching.batch.batchInterval, 1000);
+  assert.equal(node(main, 'Extract Juelich Job Details').parameters.extractionValues.values[0].cssSelector, 'script[type="application/ld+json"]');
+  assert.equal(node(main, 'Normalize Juelich Jobs').parameters.mode, 'runOnceForEachItem');
+  assert.equal(main.connections['Normalize Juelich Jobs'].main[0][0].node, 'Merge Job Sources');
+  assert.equal(main.connections['Normalize Juelich Jobs'].main[0][0].index, 2);
+  for (const trigger of ['When clicking ‘Execute workflow’', 'Schedule Trigger']) {
+    assert.ok(main.connections[trigger].main[0].some(e => e.node === 'Juelich RSS Read'));
+  }
   assert.equal(main.connections['Merge Job Sources'].main[0][0].node, 'Remove Duplicates');
   assert.equal(main.connections['Send a message'].main[0][0].node, 'Restore Job Records');
   assert.equal(main.connections['Restore Job Records'].main[0][0].node, 'Upsert row(s)');
@@ -85,6 +100,7 @@ const cases = [
   ['Compatible role', {}, ['pass','pass','pass','pass']],
   ['Incompatible location', { location_fit: 'low' }, ['pass','pass','not_suitable','not_suitable']],
   ['Mandatory C1', { german: 'required', german_cefr: 'C1' }, ['not_suitable','pass','pass','not_suitable']],
+  ['Mandatory C2', { german: 'required', german_cefr: 'C2' }, ['not_suitable','pass','pass','not_suitable']],
   ['Compound B2/C1', { german: 'required', german_cefr: 'B2/C1' }, ['not_suitable','pass','pass','not_suitable']],
   ['Compound A2-B1', { german: 'required', german_cefr: 'A2-B1' }, ['pass','pass','pass','pass']],
   ['Mixed B1/B2', { german: 'required', german_cefr: 'B1/B2' }, ['review','pass','pass','review']],
@@ -125,6 +141,56 @@ check('RSS normalization preserves linked URLs, distinct records, and unknown re
   assert.ok(normalized[0].description.includes('12 Std.'));
 });
 
+check('Jülich title filtering accepts student roles and rejects school internships and unrelated jobs', () => {
+  const expr = node(main, 'Filter Juelich Jobs').parameters.conditions.conditions[0].leftValue;
+  for (const title of ['Werkstudent:in Datenanalyse', 'Studentische Hilfskraft', 'Research Internship', 'Praktikum im Projektmanagement']) {
+    assert.equal(runExpr(expr, { $json: { title } }), true);
+  }
+  for (const title of ['Pflichtpraktikum für Schüler:innen', 'Doktorand:in', 'Full-time engineer', '']) {
+    assert.equal(runExpr(expr, { $json: { title } }), false);
+  }
+});
+
+const fixtureJobPosting = {
+  '@context': 'https://schema.org/',
+  '@type': 'JobPosting',
+  title: 'Synthetic Student Researcher',
+  description: '<p>Fictional research work and data analysis.</p>',
+  hiringOrganization: { name: 'Fictional institute' },
+  jobLocation: { address: { addressLocality: 'Sample city' } },
+  datePosted: '2026-01-01',
+  validThrough: '2026-03-01'
+};
+const runJuelich = (data, i) => plain(runCode('Normalize Juelich Jobs', {
+  $json: { job_data: data },
+  $: name => {
+    assert.equal(name, 'Limit Juelich Jobs');
+    return { item: { json: {
+      title: 'Fictional fallback title', link: `https://example.invalid/juelich-${i}`, isoDate: '2026-01-01T10:00:00.000Z'
+    } } };
+  }
+})).json;
+
+check('Jülich JSON-LD maps structured data and preserves distinct RSS URLs', () => {
+  const a = runJuelich(['{malformed', JSON.stringify(fixtureJobPosting)], 1);
+  const b = runJuelich([JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, { ...fixtureJobPosting, jobLocationType: 'TELECOMMUTE' }] })], 2);
+  assert.equal(a.title, fixtureJobPosting.title);
+  assert.equal(a.company_name, 'Fictional institute');
+  assert.equal(a.location, 'Sample city');
+  assert.equal(a.description, fixtureJobPosting.description);
+  assert.equal(a.source, 'juelich');
+  assert.equal(a.remote, null);
+  assert.equal(b.remote, true);
+  assert.equal(a.application_deadline, '2026-03-01');
+  assert.equal(a.published_at, '2026-01-01T10:00:00.000Z');
+  assert.notEqual(a.url, b.url);
+});
+
+check('Jülich JSON-LD fails visibly on missing JobPosting or description', () => {
+  assert.throws(() => runJuelich([JSON.stringify({ '@type': 'WebPage' })], 3), /JobPosting description or URL missing/);
+  assert.throws(() => runJuelich([JSON.stringify({ ...fixtureJobPosting, description: '' })], 4), /JobPosting description or URL missing/);
+});
+
 const sampleRows = [
  ['Test A','not_suitable','high','Berlin','Fictional employer A',25,30],
  ['Working Student Product Operations','pass','medium','Aachen','Fictional employer B',16,20],
@@ -132,7 +198,7 @@ const sampleRows = [
  ['Working Student AI Automation','pass','high','Aachen','Fictional employer D',16,20],
  ['Test E','review','low','Remote','Fictional employer E',null,null]
 ].map(([title,status,fit,location,company,min,max],i) => ({json: {
-  title, company_name:company, location, remote:i!==0, source:i%2===0?'arbeitnow':'rwth',
+  title, company_name:company, location, remote:i!==0, source:['arbeitnow','rwth','juelich','juelich','arbeitnow'][i],
   url: `https://example.invalid/job-${i+1}`, description:'Fictional job listing text for testing only.',
   analysis:{...base, career_fit:fit, weekly_hours_min:min, weekly_hours_max:max},
   screening_status: status, career_fit:fit, location_reason:'Synthetic location reason.',
@@ -146,7 +212,7 @@ check('20-column mapping, source preservation, and priority sorting of five shuf
   assert.deepEqual(prepared.map(r => r.json.title), ['Working Student AI Automation','Working Student Product Operations','Working Student Data Analytics','Test E','Test A']);
   for (const {json} of prepared) {
     assert.equal(Object.keys(json).length, 20);
-    assert.ok(['rwth','arbeitnow'].includes(json.source));
+    assert.ok(['rwth','arbeitnow','juelich'].includes(json.source));
     assert.equal('analysis' in json, false);
     assert.equal('description' in json, false);
   }
@@ -172,8 +238,9 @@ check('HTML report escapes external text and excludes non-HTTPS links', () => {
   assert.ok(!render(prepared).includes('Test E'));
   assert.ok(render([prepared[4]]).includes('No priority opportunities to display today.'));
   assert.ok(render([prepared[3]]).includes('No priority opportunities to display today.'));
-  assert.ok(render(prepared).includes('RWTH Aachen: 2'));
-  assert.ok(render(prepared).includes('Arbeitnow: 3'));
+  assert.ok(render(prepared).includes('RWTH Aachen: 1'));
+  assert.ok(render(prepared).includes('Arbeitnow: 2'));
+  assert.ok(render(prepared).includes('Forschungszentrum Jülich: 2'));
 });
 if (process.argv.includes('--render-demo')) {
   writeFileSync(new URL('../assets/report-preview.html', import.meta.url), '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JobScout AI – synthetic report preview</title></head><body style="margin:0">'+render(prepared)+'</body></html>');
