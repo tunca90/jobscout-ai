@@ -23,3 +23,10 @@ node_modules/
 .DS_Store
 *.log
 __pycache__/
+
+# Private production exports and reports
+exports/
+backups/
+JobScout_AI_Report_*.pdf
+JobScout AI v*.json
+*Private*.json

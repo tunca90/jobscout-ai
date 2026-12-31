@@ -46,24 +46,22 @@ check('Portable JSON, disconnected credentials, inactive exports, intact graph r
   assert.equal(schedule.typeVersion, 1.4);
   assert.equal(schedule.parameters.rule.interval[0].triggerAtHour, 8);
   assert.equal(schedule.parameters.misfirePolicy, 'coalesce_owner');
-  assert.equal(schedule.parameters.misfireGraceSeconds, 0);
+  assert.equal(schedule.parameters.rule.interval[0].triggerAtMinute, 3);
   assert.equal(node(main, 'RSS Read').parameters.url, 'https://example.invalid/rwth-feed.xml');
   assert.equal(node(main, 'Check New RWTH Jobs').parameters.filters.conditions[0].keyValue, '={{ $json.link }}');
   assert.equal(node(main, 'Limit').parameters.maxItems, 5);
   assert.equal(node(main, 'Normalize RWTH Jobs').parameters.mode, 'runOnceForEachItem');
-  assert.equal(node(main, 'Fetch RWTH Job Details').parameters.options.batching.batch.batchInterval, 1000);
   assert.equal(main.connections['Edit Fields'].main[0][0].node, 'Merge Job Sources');
   assert.equal(main.connections['Edit Fields'].main[0][0].index, 1);
   assert.equal(main.connections['Normalize RWTH Jobs'].main[0][0].node, 'Merge Job Sources');
   assert.equal(main.connections['Normalize RWTH Jobs'].main[0][0].index, 0);
-  assert.equal(node(main, 'Merge Job Sources').parameters.numberInputs, 3);
+  assert.equal(node(main, 'Merge Job Sources').parameters.numberInputs, 5);
   assert.equal(node(main, 'Juelich RSS Read').parameters.url, 'https://www.fz-juelich.de/++api++/@@rss?path=/Plone/de/karriere/stellenangebote&portal_type=Joboffer');
   assert.equal(node(main, 'Check New Juelich Jobs').parameters.filters.conditions[0].keyValue, '={{ $json.link }}');
   assert.equal(node(main, 'Sort Juelich Jobs').parameters.sortFieldsUi.sortField[0].fieldName, 'isoDate');
   assert.equal(node(main, 'Sort Juelich Jobs').parameters.sortFieldsUi.sortField[0].order, 'descending');
   assert.equal(node(main, 'Limit Juelich Jobs').parameters.maxItems, 5);
   assert.equal(node(main, 'Fetch Juelich Job Details').parameters.options.batching.batch.batchSize, 1);
-  assert.equal(node(main, 'Fetch Juelich Job Details').parameters.options.batching.batch.batchInterval, 1000);
   assert.equal(node(main, 'Extract Juelich Job Details').parameters.extractionValues.values[0].cssSelector, 'script[type="application/ld+json"]');
   assert.equal(node(main, 'Normalize Juelich Jobs').parameters.mode, 'runOnceForEachItem');
   assert.equal(main.connections['Normalize Juelich Jobs'].main[0][0].node, 'Merge Job Sources');
@@ -71,7 +69,7 @@ check('Portable JSON, disconnected credentials, inactive exports, intact graph r
   for (const trigger of ['When clicking ‘Execute workflow’', 'Schedule Trigger']) {
     assert.ok(main.connections[trigger].main[0].some(e => e.node === 'Juelich RSS Read'));
   }
-  assert.equal(main.connections['Merge Job Sources'].main[0][0].node, 'Remove Duplicates');
+  assert.equal(main.connections['Merge Job Sources'].main[0][0].node, 'Validate and Deduplicate Candidates');
   assert.equal(main.connections['Send a message'].main[0][0].node, 'Restore Job Records');
   assert.equal(main.connections['Restore Job Records'].main[0][0].node, 'Upsert row(s)');
   assert.ok(!sandbox.nodes.some(n => n.type.endsWith('.dataTable')));
@@ -84,7 +82,7 @@ const base = {
   english: 'required', weekly_hours_min: 16, weekly_hours_max: 20,
   country_status: 'germany', location_fit: 'high', location_reason: 'Demo: Aachen / remote in Germany.',
   career_fit: 'high', career_fit_reason: 'The fictional role aligns with AI automation, analytics and workflow development.',
-  skill_gaps: [], evidence: ['Synthetic evidence only.']
+  additional_requirements_match: 'pass', additional_requirements_reason: 'Synthetic eligibility confirmed.', skill_gaps: [], evidence: ['Synthetic evidence only.']
 };
 const validate = analysis => runExpr(node(main, 'Validate AI Response').parameters.conditions.conditions[0].leftValue, { $json: { analysis } });
 const classify = analysis => {
@@ -186,9 +184,9 @@ check('Jülich JSON-LD maps structured data and preserves distinct RSS URLs', ()
   assert.notEqual(a.url, b.url);
 });
 
-check('Jülich JSON-LD fails visibly on missing JobPosting or description', () => {
-  assert.throws(() => runJuelich([JSON.stringify({ '@type': 'WebPage' })], 3), /JobPosting description or URL missing/);
-  assert.throws(() => runJuelich([JSON.stringify({ ...fixtureJobPosting, description: '' })], 4), /JobPosting description or URL missing/);
+check('Jülich missing JobPosting or description emits a skipped-detail diagnostic', () => {
+  assert.equal(runJuelich([JSON.stringify({ '@type': 'WebPage' })], 3).state, 'skipped_detail');
+  assert.equal(runJuelich([JSON.stringify({ ...fixtureJobPosting, description: '' })], 4).state, 'skipped_detail');
 });
 
 const sampleRows = [
@@ -203,15 +201,15 @@ const sampleRows = [
   analysis:{...base, career_fit:fit, weekly_hours_min:min, weekly_hours_max:max},
   screening_status: status, career_fit:fit, location_reason:'Synthetic location reason.',
   career_fit_reason: fit==='high' ? 'The fictional role aligns with AI automation, analytics and workflow development.' : 'The fictional role has transferable experience opportunities.',
-  skill_gaps:'', german_match:'pass', hours_match:status==='review'?'review':status==='not_suitable'?'not_suitable':'pass', location_match:status==='not_suitable'?'not_suitable':'pass'
+  skill_gaps:'', additional_requirements_match:'pass', additional_requirements_reason:'Synthetic eligibility confirmed.', description_quality:'full', german_match:'pass', hours_match:status==='review'?'review':status==='not_suitable'?'not_suitable':'pass', location_match:status==='not_suitable'?'not_suitable':'pass'
 }}));
 let prepared;
-check('20-column mapping, source preservation, and priority sorting of five shuffled items', () => {
+check('24-field mapping, source preservation, and priority sorting of five shuffled items', () => {
   prepared = plain(runCode('Prepare Report', { $input: { all: () => sampleRows } }));
   assert.equal(prepared.length, 5);
   assert.deepEqual(prepared.map(r => r.json.title), ['Working Student AI Automation','Working Student Product Operations','Working Student Data Analytics','Test E','Test A']);
   for (const {json} of prepared) {
-    assert.equal(Object.keys(json).length, 20);
+    assert.equal(Object.keys(json).length, 24);
     assert.ok(['rwth','arbeitnow','juelich'].includes(json.source));
     assert.equal('analysis' in json, false);
     assert.equal('description' in json, false);
@@ -226,7 +224,7 @@ check('Restore records with original URL and company_name', () => {
     assert.equal(output[i].json.company_name, prepared[i].json.company);
   }
 });
-const render = rows => runExpr(node(main, 'Send a message').parameters.message, { $: name => { assert.equal(name,'Prepare Report'); return {all:()=>rows}; } });
+const render = rows => runExpr(node(main, 'Send a message').parameters.message, { $: name => { if(name === 'Prepare Report') return {all:()=>rows}; assert.equal(name,'Merge Job Sources'); return {all:()=>[]}; } });
 check('HTML report escapes external text and excludes non-HTTPS links', () => {
   const malicious = [{json:{...prepared[0].json, title:'<script>alert(1)</script>', url:'javascript:alert(1)'}}];
   const html = render(malicious);
@@ -236,13 +234,74 @@ check('HTML report escapes external text and excludes non-HTTPS links', () => {
   assert.ok(render(prepared).includes('Working Student AI Automation'));
   assert.ok(!render(prepared).includes('Test A'));
   assert.ok(!render(prepared).includes('Test E'));
-  assert.ok(render([prepared[4]]).includes('No priority opportunities to display today.'));
-  assert.ok(render([prepared[3]]).includes('No priority opportunities to display today.'));
+  assert.ok(render([prepared[4]]).includes('No priority opportunities found today.'));
+  assert.ok(render([prepared[3]]).includes('No priority opportunities found today.'));
   assert.ok(render(prepared).includes('RWTH Aachen: 1'));
   assert.ok(render(prepared).includes('Arbeitnow: 2'));
   assert.ok(render(prepared).includes('Forschungszentrum Jülich: 2'));
 });
+check('Additional mandatory requirements and low career fit affect screening', () => {
+  assert.equal(classify({...base, additional_requirements_match:'not_suitable'}).screening_status, 'not_suitable');
+  assert.equal(classify({...base, additional_requirements_match:'review'}).screening_status, 'review');
+  assert.equal(classify({...base, career_fit:'low'}).screening_status, 'not_suitable');
+  assert.equal(validate({...base, additional_requirements_match:'invalid'}), false);
+});
+check('Personio workzag-jobs XML mapping and malformed response diagnostics', () => {
+  const valid = {json:{'workzag-jobs':{position:{id:'123',name:'Synthetic Working Student',employmentType:'student',schedule:'part-time',office:'Example city',jobDescriptions:{jobDescription:{name:'Tasks',value:'Synthetic data analysis'}}}}}};
+  const out = plain(runCode('Normalize Personio Jobs', {$input:{all:()=>[valid]}}));
+  assert.equal(out[0].json.source,'personio');
+  assert.equal(out[0].json.description_quality,'full');
+  assert.equal(out[1].json.state,'ok');
+  assert.equal(out[1].json.retained,1);
+  const bad = plain(runCode('Normalize Personio Jobs', {$input:{all:()=>[{json:{error:'synthetic failure'}}]}}));
+  assert.equal(bad[0].json.state,'error');
+});
+check('API diagnostics distinguish malformed response from valid zero candidates; Jooble off', () => {
+  const configs = [{json:{source:'jobicy',board:'Jobicy'}},{json:{source:'remotive',board:'Remotive'}}];
+  const out = plain(runCode('Normalize Public APIs', {$:()=>({all:()=>configs}),$input:{all:()=>[{json:{data:'not json'}},{json:{data:{jobs:[]}}}]}}));
+  assert.deepEqual(out.map(x=>[x.json.board,x.json.state]),[['Jobicy','error'],['Remotive','ok'],['Jooble','disabled']]);
+});
+check('Cross-source duplicates prefer direct employer records; known distant on-site roles removed', () => {
+  const job = {title:'Synthetic Student Assistant',company_name:'Fictional employer',location:'Aachen',url:'https://example.invalid/job',description:'Synthetic duties',remote:false};
+  const items = [{json:{...job,source:'jobicy',url:job.url+'?utm_source=demo'}},{json:{...job,source:'personio'}},{json:{...job,title:'Other job',url:'https://example.invalid/other',source:'jobicy',location:'Berlin',description:'On-site work',remote:true}}];
+  const out = plain(runCode('Validate and Deduplicate Candidates',{$input:{all:()=>items}}));
+  assert.equal(out.length,1); assert.equal(out[0].json.source,'personio');
+  const empty = plain(runCode('Validate and Deduplicate Candidates',{$input:{all:()=>[]}}));
+  assert.equal(empty[0].json._no_candidates,true);
+});
+check('Fair budget caps analysis at 15 jobs and includes competing sources', () => {
+  const items = ['rwth','personio','jobicy'].flatMap(source=>Array.from({length:20},(_,i)=>({json:{source,title:'Working Student '+i,url:'https://example.invalid/'+source+'/'+i}})));
+  const out = plain(runCode('Fair Analysis Budget',{$input:{all:()=>items}}));
+  assert.equal(out.length,15);
+  for(const source of ['rwth','personio','jobicy']) assert.equal(out.filter(x=>x.json.source===source).length,5);
+  const none = plain(runCode('Fair Analysis Budget',{$input:{all:()=>[{json:{_no_candidates:true}}]}}));
+  assert.equal(none[0].json._no_candidates,true);
+});
+check('PDF rendering escapes external text and graph attaches generated binary before history update', () => {
+  const risky = {json:{...prepared[0].json,title:'<script>alert(1)</script>',url:'javascript:alert(1)'}};
+  const out = plain(runCode('Build PDF Report',{$input:{all:()=>[risky,...prepared]}}));
+  const html = out[0].json.html;
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(!html.includes('<script>') && !html.includes('javascript:alert'));
+  assert.ok(html.includes('Working Student AI Automation'));
+  assert.equal(main.connections['Prepare Report'].main[0][0].node,'Build PDF Report');
+  assert.equal(main.connections['Build PDF Report'].main[0][0].node,'Convert to File1');
+  assert.equal(main.connections['Convert to File1'].main[0][0].node,'Generate PDF');
+  assert.equal(main.connections['Generate PDF'].main[0][0].node,'Send a message');
+  assert.equal(node(main,'Generate PDF').parameters.bodyParameters.parameters[0].inputDataFieldName,'data');
+});
+check('No-candidates path produces a separate report', () => {
+  const expr = node(main,'Any New Candidates').parameters.conditions.conditions[0].leftValue;
+  assert.equal(runExpr(expr,{$json:{_no_candidates:true}}),false);
+  assert.equal(runExpr(expr,{$json:{title:'Synthetic job'}}),true);
+  assert.equal(main.connections['Any New Candidates'].main[1][0].node,'Send No New Jobs Report');
+  const html = runExpr(node(main,'Send No New Jobs Report').parameters.message,{$:()=>({all:()=>[{json:{_source_diagnostic:true,board:'Synthetic',state:'error',retained:0}}]})});
+  assert.ok(html.includes('Synthetic: error'));
+});
 if (process.argv.includes('--render-demo')) {
+  const pdfHtml = runCode('Build PDF Report',{$input:{all:()=>prepared}})[0].json.html;
+  writeFileSync(new URL('../assets/pdf-report-preview.html', import.meta.url),pdfHtml);
+
   writeFileSync(new URL('../assets/report-preview.html', import.meta.url), '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JobScout AI – synthetic report preview</title></head><body style="margin:0">'+render(prepared)+'</body></html>');
   console.log('Wrote synthetic report preview.');
 }
